@@ -1,0 +1,84 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               Int               @id @default(autoincrement())
+  name             String
+  email            String            @unique
+  password         String
+  role             Role              @default(CUSTOMER)
+  createdAt        DateTime          @default(now())
+  customerBookings Booking[]         @relation("CustomerBookings")
+  employeeJobs     Booking[]         @relation("EmployeeJobs")
+  location         EmployeeLocation?
+}
+
+enum Role {
+  CUSTOMER
+  EMPLOYEE
+}
+
+model Service {
+  id          Int       @id @default(autoincrement())
+  name        String
+  description String
+  price       Float
+  duration    String
+  icon        String
+  bookings    Booking[]
+}
+
+model Booking {
+  id         Int           @id @default(autoincrement())
+  customerId Int
+  employeeId Int?
+  serviceId  Int
+  date       DateTime
+  time       String
+  address    String
+  status     BookingStatus @default(PENDING)
+  createdAt  DateTime      @default(now())
+  customer   User          @relation("CustomerBookings", fields: [customerId], references: [id])
+  employee   User?         @relation("EmployeeJobs", fields: [employeeId], references: [id])
+  service    Service       @relation(fields: [serviceId], references: [id])
+  payment    Payment?
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+}
+
+model Payment {
+  id                  Int           @id @default(autoincrement())
+  bookingId           Int           @unique
+  amount              Float
+  status              PaymentStatus @default(UNPAID)
+  paidAt              DateTime?
+  paddleTransactionId String?
+  /// Set when the customer’s payment succeeds (employee payout recorded).
+  employeePaidAt      DateTime?
+  booking             Booking       @relation(fields: [bookingId], references: [id])
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+}
+
+model EmployeeLocation {
+  id         Int      @id @default(autoincrement())
+  employeeId Int      @unique
+  latitude   Float
+  longitude  Float
+  updatedAt  DateTime @updatedAt
+  employee   User     @relation(fields: [employeeId], references: [id])
+}
