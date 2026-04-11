@@ -8,15 +8,17 @@ datasource db {
 }
 
 model User {
-  id               Int               @id @default(autoincrement())
-  name             String
-  email            String            @unique
-  password         String
-  role             Role              @default(CUSTOMER)
-  createdAt        DateTime          @default(now())
-  customerBookings Booking[]         @relation("CustomerBookings")
-  employeeJobs     Booking[]         @relation("EmployeeJobs")
-  location         EmployeeLocation?
+  id                Int               @id @default(autoincrement())
+  name              String
+  email             String            @unique
+  password          String
+  role              Role              @default(CUSTOMER)
+  createdAt         DateTime          @default(now())
+  customerBookings  Booking[]         @relation("CustomerBookings")
+  employeeJobs      Booking[]         @relation("EmployeeJobs")
+  location          EmployeeLocation?
+  reviewsWritten    Review[]          @relation("ReviewsWritten")
+  reviewsReceived   Review[]          @relation("ReviewsReceived")
 }
 
 enum Role {
@@ -48,6 +50,7 @@ model Booking {
   employee   User?         @relation("EmployeeJobs", fields: [employeeId], references: [id])
   service    Service       @relation(fields: [serviceId], references: [id])
   payment    Payment?
+  reviews    Review[]
 }
 
 enum BookingStatus {
@@ -81,4 +84,21 @@ model EmployeeLocation {
   longitude  Float
   updatedAt  DateTime @updatedAt
   employee   User     @relation(fields: [employeeId], references: [id])
+}
+
+model Review {
+  id         Int      @id @default(autoincrement())
+  bookingId  Int
+  reviewerId Int
+  revieweeId Int
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  booking  Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reviewer User    @relation("ReviewsWritten", fields: [reviewerId], references: [id])
+  reviewee User    @relation("ReviewsReceived", fields: [revieweeId], references: [id])
+
+  @@unique([bookingId, reviewerId])
 }

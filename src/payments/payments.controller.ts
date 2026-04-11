@@ -34,7 +34,7 @@ export class PaymentsController {
   @HttpCode(200)
   handleWebhook(
     @Req() req: RawBodyRequest<Request>,
-    @Headers('paddle-signature') sig: string,
+    @Headers('paddle-signature') paddleSignature: string | undefined,
   ) {
     const raw = req.rawBody;
     if (!raw) {
@@ -42,7 +42,13 @@ export class PaymentsController {
         'Missing raw body (ensure NestFactory.create({ rawBody: true }))',
       );
     }
-    return this.paymentsService.handleWebhook(raw.toString('utf8'), sig ?? '');
+    const sig =
+      paddleSignature ??
+      (typeof req.headers['paddle-signature'] === 'string'
+        ? req.headers['paddle-signature']
+        : undefined) ??
+      '';
+    return this.paymentsService.handleWebhook(raw.toString('utf8'), sig);
   }
 
   @Roles('CUSTOMER')

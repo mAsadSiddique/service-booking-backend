@@ -7,11 +7,17 @@ export const RESPONSE_MESSAGES = {
   BOOKINGS_FETCHED_SUCCESSFULLY: 'Bookings fetched successfully',
   BOOKING_FETCHED_SUCCESSFULLY: 'Booking fetched successfully',
   BOOKING_STATUS_UPDATED_SUCCESSFULLY: 'Booking status updated successfully',
+  REVIEW_CREATED_SUCCESSFULLY: 'Review submitted successfully',
+  REVIEWS_FETCHED_SUCCESSFULLY: 'Reviews fetched successfully',
+  REVIEW_NOT_ALLOWED: 'You cannot review this booking',
+  REVIEW_BOOKING_NOT_COMPLETED: 'Reviews are only allowed after the job is completed',
+  REVIEW_NO_EMPLOYEE: 'This booking has no assigned employee to review',
+  REVIEW_ALREADY_SUBMITTED: 'You have already submitted a review for this booking',
   BOOKING_CLAIMED_SUCCESSFULLY: 'Booking claimed successfully',
   JOB_ALREADY_CLAIMED: 'This job is already claimed by another employee',
   CLAIM_JOB_BEFORE_STATUS: 'Claim this job before updating its status',
-  CUSTOMER_MUST_PAY_BEFORE_COMPLETE:
-    'The customer must pay before this job can be marked completed',
+  JOB_MUST_BE_COMPLETED_BEFORE_PAYMENT:
+    'Mark the job completed first; payment is only available after the booking is completed',
   JOB_MUST_BE_IN_PROGRESS_BEFORE_COMPLETE:
     'Start the job (in progress) before marking it completed',
   JOB_CANNOT_REOPEN_IN_PROGRESS: 'Cannot set a completed job back to in progress',

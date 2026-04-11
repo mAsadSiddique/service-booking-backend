@@ -57,7 +57,7 @@ export class BookingsController {
   @Roles('CUSTOMER')
   @ApiOperation({
     summary:
-      'Mark booking completed (customer only, while job is in progress; customer pays afterward)',
+      'Mark booking completed (customer only, from in progress while still unpaid; pay via checkout after)',
   })
   @Patch(':id/complete')
   completeBooking(

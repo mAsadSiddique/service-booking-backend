@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { RESPONSE_MESSAGES } from '../utils/enums';
 import {
   Paddle,
   Environment,
@@ -97,12 +98,11 @@ export class PaymentsService {
       throw new BadRequestException('This booking is already paid');
 
     const canCheckout =
-      payment.booking.status === 'IN_PROGRESS' ||
-      (payment.booking.status === 'COMPLETED' && payment.status === 'UNPAID');
+      payment.booking.status === 'COMPLETED' && payment.status === 'UNPAID';
 
     if (!canCheckout) {
       throw new BadRequestException(
-        'Payment is only available after the job is in progress, or for a completed job that is still unpaid',
+        RESPONSE_MESSAGES.JOB_MUST_BE_COMPLETED_BEFORE_PAYMENT,
       );
     }
 
@@ -162,6 +162,11 @@ export class PaymentsService {
         );
       }
 
+      await this.prisma.payment.update({
+        where: { bookingId },
+        data: { paddleTransactionId: transaction.id },
+      });
+
       return {
         transactionId: transaction.id,
         checkoutUrl,
@@ -193,6 +198,78 @@ export class PaymentsService {
     }
   }
 
+  /** bookingId from transaction customData (set at checkout). */
+  private parseBookingIdFromTxCustomData(customData: unknown): number | null {
+    if (!customData || typeof customData !== 'object') return null;
+    const raw = (customData as Record<string, unknown>)['bookingId'];
+    if (typeof raw === 'string') {
+      const n = parseInt(raw, 10);
+      return Number.isNaN(n) ? null : n;
+    }
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+    return null;
+  }
+
+  /**
+   * Mark local payment PAID from Paddle (webhook or status sync).
+   * If the booking is already COMPLETED, also sets employeePaidAt (payout signal).
+   */
+  private async markPaymentPaidFromPaddle(
+    bookingId: number,
+    paddleTransactionId: string,
+  ): Promise<boolean> {
+    const payment = await this.prisma.payment.findUnique({
+      where: { bookingId },
+      include: { booking: { select: { status: true } } },
+    });
+    if (!payment) {
+      this.logger.warn(
+        `markPaymentPaidFromPaddle: no payment row for booking #${bookingId}`,
+      );
+      return false;
+    }
+    if (payment.status === 'PAID') {
+      this.logger.log(`Payment already PAID for booking #${bookingId}`);
+      return false;
+    }
+    const now = new Date();
+    const jobFinished = payment.booking.status === 'COMPLETED';
+    await this.prisma.payment.update({
+      where: { bookingId },
+      data: {
+        status: 'PAID',
+        paidAt: now,
+        paddleTransactionId,
+        ...(jobFinished ? { employeePaidAt: now } : {}),
+      },
+    });
+    this.logger.log(
+      `Payment marked PAID for booking #${bookingId} (Paddle txn ${paddleTransactionId})`,
+    );
+    return true;
+  }
+
+  /** If we have a Paddle transaction id but DB still UNPAID, pull status from Paddle (covers missed webhooks). */
+  private async syncPaymentFromPaddleIfUnpaid(bookingId: number): Promise<void> {
+    const payment = await this.prisma.payment.findUnique({
+      where: { bookingId },
+    });
+    if (!payment || payment.status === 'PAID' || !payment.paddleTransactionId) {
+      return;
+    }
+    try {
+      const tx = await this.paddle.transactions.get(payment.paddleTransactionId);
+      if (tx.status === 'paid' || tx.status === 'completed') {
+        await this.markPaymentPaidFromPaddle(bookingId, tx.id);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Paddle transactions.get(${payment.paddleTransactionId}) failed for booking ${bookingId}: ${msg}`,
+      );
+    }
+  }
+
   // ── 2. Paddle Webhook Handler ────────────────────────────────────────
   async handleWebhook(rawBody: string, signature: string) {
     const webhookSecret = this.config.get<string>('PADDLE_WEBHOOK_SECRET');
@@ -206,28 +283,19 @@ export class PaymentsService {
 
       this.logger.log(`Paddle webhook received: ${eventData.eventType}`);
 
-      if (eventData.eventType === EventName.TransactionCompleted) {
-        const txData = eventData.data;
-        const raw = txData.customData?.['bookingId'];
-        const bookingId =
-          typeof raw === 'string'
-            ? parseInt(raw, 10)
-            : typeof raw === 'number'
-              ? raw
-              : NaN;
+      const marksPaid =
+        eventData.eventType === EventName.TransactionCompleted ||
+        eventData.eventType === EventName.TransactionPaid;
 
-        if (!Number.isNaN(bookingId)) {
-          const now = new Date();
-          await this.prisma.payment.update({
-            where: { bookingId },
-            data: {
-              status: 'PAID',
-              paidAt: now,
-              paddleTransactionId: txData.id,
-              employeePaidAt: now,
-            },
-          });
-          this.logger.log(`Payment marked PAID for booking #${bookingId}`);
+      if (marksPaid) {
+        const txData = eventData.data as { id: string; customData?: unknown };
+        const bookingId = this.parseBookingIdFromTxCustomData(txData.customData);
+        if (bookingId !== null) {
+          await this.markPaymentPaidFromPaddle(bookingId, txData.id);
+        } else {
+          this.logger.warn(
+            `Webhook ${eventData.eventType} missing customData.bookingId; cannot update local payment`,
+          );
         }
       }
 
@@ -251,7 +319,12 @@ export class PaymentsService {
     if (payment.booking.customerId !== customerId)
       throw new ForbiddenException('Access denied');
 
-    return payment;
+    await this.syncPaymentFromPaddleIfUnpaid(bookingId);
+
+    return this.prisma.payment.findUniqueOrThrow({
+      where: { bookingId },
+      include: { booking: { include: { service: true } } },
+    });
   }
 
   // ── 4. Get all payments for customer ────────────────────────────────

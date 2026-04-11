@@ -8,6 +8,7 @@ import { ServicesModule } from './services/services.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { PaymentsModule } from './payments/payments.module';
 import { LocationModule } from './location/location.module';
+import { ReviewsModule } from './reviews/reviews.module';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 
@@ -21,6 +22,7 @@ import { RolesGuard } from './guards/roles.guard';
     BookingsModule,
     PaymentsModule,
     LocationModule,
+    ReviewsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
